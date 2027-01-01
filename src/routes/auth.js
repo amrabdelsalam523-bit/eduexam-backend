@@ -84,16 +84,21 @@ router.post("/register", async (req, res) => {
 // تسجيل الدخول
 router.post("/login", async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { identity, password } = req.body;
 
-    if (!email || !password) {
+    if (!identity || !password) {
       return res.status(400).json({
-        message: "أدخل البريد الإلكتروني وكلمة المرور"
+        message: "أدخل البريد الإلكتروني أو رقم الهاتف وكلمة المرور"
       });
     }
 
+    const loginIdentity = identity.trim();
+
     const user = await User.findOne({
-      email: email.toLowerCase().trim()
+      $or: [
+        { email: loginIdentity.toLowerCase() },
+        { phone: loginIdentity }
+      ]
     });
 
     if (!user) {
@@ -161,7 +166,6 @@ router.post("/login", async (req, res) => {
     });
   }
 });
-
 // بيانات المستخدم الحالي
 router.get("/me", protect, (req, res) => {
   res.json({
