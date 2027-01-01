@@ -17,9 +17,9 @@ router.get("/test", (req, res) => {
 // إنشاء حساب
 router.post("/register", async (req, res) => {
   try {
-    const { name, email, password, role } = req.body;
+    const { name, email, phone, password, role } = req.body;
 
-    if (!name || !email || !password) {
+    if (!name || !email || !phone || !password) {
       return res.status(400).json({
         message: "يرجى إدخال جميع البيانات المطلوبة"
       });
@@ -54,6 +54,7 @@ router.post("/register", async (req, res) => {
     const user = await User.create({
       name: name.trim(),
       email: normalizedEmail,
+      phone: phone.trim(),
       password: hashedPassword,
       role: role || "student",
       status: role === "teacher" ? "pending" : "active"
@@ -65,6 +66,7 @@ router.post("/register", async (req, res) => {
         id: user._id,
         name: user.name,
         email: user.email,
+        phone: user.phone,
         role: user.role,
         status: user.status
       }
@@ -145,6 +147,7 @@ router.post("/login", async (req, res) => {
         id: user._id,
         name: user.name,
         email: user.email,
+        phone: user.phone,
         role: user.role,
         status: user.status
       }
@@ -166,6 +169,7 @@ router.get("/me", protect, (req, res) => {
       id: req.user._id,
       name: req.user.name,
       email: req.user.email,
+      phone: req.user.phone,
       role: req.user.role,
       status: req.user.status
     }
