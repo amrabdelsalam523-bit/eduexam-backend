@@ -5,6 +5,7 @@ const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 
 const authRoutes = require("../src/routes/auth");
+const adminRoutes = require("../src/routes/admin");
 
 const app = express();
 
@@ -30,13 +31,6 @@ app.use(rateLimit({
   max: 100
 }));
 
-app.get("/api/health", (req, res) => {
-  res.json({
-    status: "OK",
-    message: "EduExam API is running"
-  });
-});
-
 async function connectDB() {
   if (mongoose.connection.readyState === 1) return;
 
@@ -49,20 +43,42 @@ async function connectDB() {
   });
 }
 
+// الاتصال بقاعدة البيانات قبل تشغيل مسارات الحسابات والإدارة
 app.use("/api/auth", async (req, res, next) => {
   try {
     await connectDB();
     next();
   } catch (error) {
     console.error("Database connection error:", error.message);
-    return res.status(503).json({
+    res.status(503).json({
       status: "ERROR",
       message: "Database unavailable"
     });
   }
 });
 
+app.use("/api/admin", async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    console.error("Database connection error:", error.message);
+    res.status(503).json({
+      status: "ERROR",
+      message: "Database unavailable"
+    });
+  }
+});
+
+app.get("/api/health", (req, res) => {
+  res.json({
+    status: "OK",
+    message: "EduExam API is running"
+  });
+});
+
 app.use("/api/auth", authRoutes);
+app.use("/api/admin", adminRoutes);
 
 app.get("/", (req, res) => {
   res.json({
