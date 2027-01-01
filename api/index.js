@@ -17,7 +17,7 @@ const allowedOrigins = (process.env.CORS_ORIGINS || "")
   .filter(Boolean);
 
 app.use(cors({
-  origin: function (origin, callback) {
+  origin: (origin, callback) => {
     if (!origin || allowedOrigins.includes(origin)) {
       return callback(null, true);
     }
@@ -37,26 +37,16 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-let cachedConnection = global.mongooseConnection;
-
 async function connectDB() {
-  if (mongoose.connection.readyState === 1) {
-    return;
-  }
+  if (mongoose.connection.readyState === 1) return;
 
   if (!process.env.MONGODB_URI) {
     throw new Error("MONGODB_URI is missing");
   }
 
-  if (!cachedConnection) {
-    cachedConnection = mongoose.connect(process.env.MONGODB_URI, {
-      serverSelectionTimeoutMS: 5000
-    });
-
-    global.mongooseConnection = cachedConnection;
-  }
-
-  await cachedConnection;
+  await mongoose.connect(process.env.MONGODB_URI, {
+    serverSelectionTimeoutMS: 5000
+  });
 }
 
 app.use("/api/auth", async (req, res, next) => {
@@ -65,8 +55,7 @@ app.use("/api/auth", async (req, res, next) => {
     next();
   } catch (error) {
     console.error("Database connection error:", error.message);
-
-    res.status(503).json({
+    return res.status(503).json({
       status: "ERROR",
       message: "Database unavailable"
     });
@@ -74,5 +63,12 @@ app.use("/api/auth", async (req, res, next) => {
 });
 
 app.use("/api/auth", authRoutes);
+
+app.get("/", (req, res) => {
+  res.json({
+    status: "OK",
+    message: "EduExam Backend is running"
+  });
+});
 
 module.exports = app;
