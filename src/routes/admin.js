@@ -21,10 +21,27 @@ router.get("/teachers/pending", async (req, res) => {
       count: teachers.length,
       teachers
     });
-
   } catch (error) {
     res.status(500).json({
       message: "حدث خطأ أثناء جلب طلبات المدرسين"
+    });
+  }
+});
+
+// عرض جميع المدرسين
+router.get("/teachers", async (req, res) => {
+  try {
+    const teachers = await User.find({
+      role: "teacher"
+    }).select("-password").sort({ createdAt: -1 });
+
+    res.json({
+      count: teachers.length,
+      teachers
+    });
+  } catch (error) {
+    res.status(500).json({
+      message: "حدث خطأ أثناء جلب المدرسين"
     });
   }
 });
@@ -46,12 +63,8 @@ router.patch("/teachers/:id/approve", async (req, res) => {
         role: "teacher",
         status: "pending"
       },
-      {
-        status: "active"
-      },
-      {
-        new: true
-      }
+      { status: "active" },
+      { new: true, runValidators: true }
     ).select("-password");
 
     if (!teacher) {
@@ -64,10 +77,123 @@ router.patch("/teachers/:id/approve", async (req, res) => {
       message: "تم اعتماد المدرس بنجاح",
       teacher
     });
-
   } catch (error) {
     res.status(500).json({
       message: "حدث خطأ أثناء اعتماد المدرس"
+    });
+  }
+});
+
+// رفض طلب مدرس
+router.patch("/teachers/:id/reject", async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        message: "رقم الحساب غير صحيح"
+      });
+    }
+
+    const teacher = await User.findOneAndUpdate(
+      {
+        _id: id,
+        role: "teacher",
+        status: "pending"
+      },
+      { status: "rejected" },
+      { new: true, runValidators: true }
+    ).select("-password");
+
+    if (!teacher) {
+      return res.status(404).json({
+        message: "الطلب غير موجود أو تمت مراجعته"
+      });
+    }
+
+    res.json({
+      message: "تم رفض طلب المدرس",
+      teacher
+    });
+  } catch (error) {
+    res.status(500).json({
+      message: "حدث خطأ أثناء رفض الطلب"
+    });
+  }
+});
+
+// إيقاف مدرس معتمد
+router.patch("/teachers/:id/suspend", async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        message: "رقم الحساب غير صحيح"
+      });
+    }
+
+    const teacher = await User.findOneAndUpdate(
+      {
+        _id: id,
+        role: "teacher",
+        status: "active"
+      },
+      { status: "suspended" },
+      { new: true, runValidators: true }
+    ).select("-password");
+
+    if (!teacher) {
+      return res.status(404).json({
+        message: "المدرس غير موجود أو حسابه غير نشط"
+      });
+    }
+
+    res.json({
+      message: "تم إيقاف حساب المدرس",
+      teacher
+    });
+  } catch (error) {
+    res.status(500).json({
+      message: "حدث خطأ أثناء إيقاف الحساب"
+    });
+  }
+});
+
+// إعادة تفعيل مدرس موقوف
+router.patch("/teachers/:id/activate", async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        message: "رقم الحساب غير صحيح"
+      });
+    }
+
+    const teacher = await User.findOneAndUpdate(
+      {
+        _id: id,
+        role: "teacher",
+        status: "suspended"
+      },
+      { status: "active" },
+      { new: true, runValidators: true }
+    ).select("-password");
+
+    if (!teacher) {
+      return res.status(404).json({
+        message: "المدرس غير موجود أو حسابه غير موقوف"
+      });
+    }
+
+    res.json({
+      message: "تم إعادة تفعيل حساب المدرس",
+      teacher
+    });
+  } catch (error) {
+    res.status(500).json({
+      message: "حدث خطأ أثناء إعادة التفعيل"
     });
   }
 });
@@ -94,7 +220,6 @@ router.get("/stats", async (req, res) => {
       approvedTeachers,
       students
     });
-
   } catch (error) {
     res.status(500).json({
       message: "تعذر تحميل الإحصائيات"
