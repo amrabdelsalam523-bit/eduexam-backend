@@ -255,6 +255,48 @@ router.get("/exams/:id", async (req, res) => {
   }
 });
 
+// حذف اختبار بواسطة الإدارة
+router.delete("/exams/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        message: "رقم الاختبار غير صحيح"
+      });
+    }
+
+    const exam = await Exam.findByIdAndDelete(id);
+
+    if (!exam) {
+      return res.status(404).json({
+        message: "الاختبار غير موجود"
+      });
+    }
+
+    // إزالة الاختبار من جميع الباقات
+    await Package.updateMany(
+      { exams: id },
+      { $pull: { exams: id } }
+    );
+
+    // حذف إشعارات الاختبار
+    await Notification.deleteMany({
+      relatedItem: id,
+      relatedItemType: "exam"
+    });
+
+    res.json({
+      message: "تم حذف الاختبار بنجاح"
+    });
+
+  } catch (error) {
+    res.status(500).json({
+      message: "حدث خطأ أثناء حذف الاختبار"
+    });
+  }
+});
+
 // عرض تفاصيل باقة للإدارة
 router.get("/packages/:id", async (req, res) => {
   try {
@@ -282,6 +324,42 @@ router.get("/packages/:id", async (req, res) => {
   } catch (error) {
     res.status(500).json({
       message: "حدث خطأ أثناء جلب تفاصيل الباقة"
+    });
+  }
+});
+
+// حذف باقة بواسطة الإدارة
+router.delete("/packages/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        message: "رقم الباقة غير صحيح"
+      });
+    }
+
+    const packageData = await Package.findByIdAndDelete(id);
+
+    if (!packageData) {
+      return res.status(404).json({
+        message: "الباقة غير موجودة"
+      });
+    }
+
+    // حذف إشعارات الباقة
+    await Notification.deleteMany({
+      relatedItem: id,
+      relatedItemType: "package"
+    });
+
+    res.json({
+      message: "تم حذف الباقة بنجاح"
+    });
+
+  } catch (error) {
+    res.status(500).json({
+      message: "حدث خطأ أثناء حذف الباقة"
     });
   }
 });
