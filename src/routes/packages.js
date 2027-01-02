@@ -4,7 +4,7 @@ const mongoose = require("mongoose");
 const Package = require("../models/Package");
 const Exam = require("../models/Exam");
 const Notification = require("../models/Notification");
-const { protect } = require("../middleware/auth");
+const protect = require("../middleware/auth");
 
 const router = express.Router();
 
