@@ -7,7 +7,7 @@ const rateLimit = require("express-rate-limit");
 const authRoutes = require("../src/routes/auth");
 const adminRoutes = require("../src/routes/admin");
 const examRoutes = require("../src/routes/exams");
-const packageRoutes = require("../src/routes/packages");
+//const packageRoutes = require("../src/routes/packages");
 
 const app = express();
 
@@ -47,7 +47,7 @@ async function connectDB() {
 
 // الاتصال بقاعدة البيانات قبل تشغيل المسارات
 app.use(
-  ["/api/auth", "/api/admin", "/api/exams", "/api/packages"],
+  ["/api/auth", "/api/admin", "/api/exams"],
   async (req, res, next) => {
     try {
       await connectDB();
@@ -73,7 +73,7 @@ app.get("/api/health", (req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/exams", examRoutes);
-app.use("/api/packages", packageRoutes);
+//app.use("/api/packages", packageRoutes);
 
 app.get("/", (req, res) => {
   res.json({
