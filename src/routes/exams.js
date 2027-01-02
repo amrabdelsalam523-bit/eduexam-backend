@@ -1,6 +1,7 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const Exam = require("../models/Exam");
+const Notification = require("../models/Notification");
 const protect = require("../middleware/auth");
 
 const router = express.Router();
@@ -17,7 +18,7 @@ router.use(protect, (req, res, next) => {
   next();
 });
 
-// إنشاء اختبار جديد
+// إنشاء اختبار ونشره مباشرة
 router.post("/", async (req, res) => {
   try {
     const {
@@ -75,17 +76,33 @@ router.post("/", async (req, res) => {
       questions,
       isFree: free,
       price: free ? 0 : Number(price),
-      status: "draft",
+      status: "published",
       teacher: req.user._id
     });
 
+    // إرسال إشعار للمدير
+    try {
+      await Notification.create({
+        type: "exam_added",
+        title: "اختبار جديد",
+        message: `قام المدرس ${req.user.name} بإضافة اختبار "${exam.title}" في مادة ${exam.subject} للصف ${exam.grade}`,
+        relatedItemType: "exam",
+        relatedItem: exam._id,
+        teacher: req.user._id
+      });
+    } catch (notificationError) {
+      console.error("Notification error:", notificationError.message);
+    }
+
     res.status(201).json({
       status: "OK",
-      message: "تم إنشاء الاختبار وحفظه كمسودة",
+      message: "تم نشر الاختبار بنجاح",
       exam
     });
 
   } catch (error) {
+    console.error("Create exam error:", error.message);
+
     res.status(500).json({
       status: "ERROR",
       message: "حدث خطأ أثناء إنشاء الاختبار"
@@ -145,7 +162,7 @@ router.get("/:id", async (req, res) => {
   }
 });
 
-// تعديل اختبار
+// تعديل اختبار المدرس
 router.patch("/:id", async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
@@ -162,12 +179,6 @@ router.patch("/:id", async (req, res) => {
     if (!exam) {
       return res.status(404).json({
         message: "الاختبار غير موجود"
-      });
-    }
-
-    if (!["draft", "rejected"].includes(exam.status)) {
-      return res.status(400).json({
-        message: "لا يمكن تعديل اختبار تم إرساله للمراجعة أو نشره"
       });
     }
 
@@ -190,11 +201,37 @@ router.patch("/:id", async (req, res) => {
 
     if (exam.isFree) {
       exam.price = 0;
-    } else if (!Number.isFinite(Number(exam.price)) || Number(exam.price) <= 0) {
+    } else if (
+      !Number.isFinite(Number(exam.price)) ||
+      Number(exam.price) <= 0
+    ) {
       return res.status(400).json({
         message: "يرجى تحديد سعر صحيح للاختبار المدفوع"
       });
     }
+
+    if (!Array.isArray(exam.questions) || exam.questions.length === 0) {
+      return res.status(400).json({
+        message: "يجب إضافة سؤال واحد على الأقل"
+      });
+    }
+
+    for (const question of exam.questions) {
+      if (
+        !question.questionText ||
+        !Array.isArray(question.options) ||
+        question.options.length < 2 ||
+        !Number.isInteger(question.correctAnswer) ||
+        question.correctAnswer < 0 ||
+        question.correctAnswer >= question.options.length
+      ) {
+        return res.status(400).json({
+          message: "تأكد من صحة الأسئلة والاختيارات والإجابات الصحيحة"
+        });
+      }
+    }
+
+    exam.status = "published";
 
     await exam.save();
 
@@ -205,55 +242,15 @@ router.patch("/:id", async (req, res) => {
     });
 
   } catch (error) {
+    console.error("Update exam error:", error.message);
+
     res.status(500).json({
       message: "حدث خطأ أثناء تعديل الاختبار"
     });
   }
 });
 
-// إرسال الاختبار لمراجعة الإدارة
-router.patch("/:id/submit", async (req, res) => {
-  try {
-    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
-      return res.status(400).json({
-        message: "معرف الاختبار غير صحيح"
-      });
-    }
-
-    const exam = await Exam.findOne({
-      _id: req.params.id,
-      teacher: req.user._id
-    });
-
-    if (!exam) {
-      return res.status(404).json({
-        message: "الاختبار غير موجود"
-      });
-    }
-
-    if (!["draft", "rejected"].includes(exam.status)) {
-      return res.status(400).json({
-        message: "الاختبار تم إرساله بالفعل أو تمت مراجعته"
-      });
-    }
-
-    exam.status = "pending";
-    await exam.save();
-
-    res.json({
-      status: "OK",
-      message: "تم إرسال الاختبار إلى الإدارة للمراجعة",
-      exam
-    });
-
-  } catch (error) {
-    res.status(500).json({
-      message: "تعذر إرسال الاختبار للمراجعة"
-    });
-  }
-});
-
-// حذف اختبار محفوظ كمسودة
+// حذف اختبار محفوظ كمسودة فقط
 router.delete("/:id", async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
