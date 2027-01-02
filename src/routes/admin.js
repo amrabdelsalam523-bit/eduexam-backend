@@ -1,7 +1,11 @@
 const express = require("express");
 const mongoose = require("mongoose");
+
 const User = require("../models/User");
 const Notification = require("../models/Notification");
+const Exam = require("../models/Exam");
+const Package = require("../models/Package");
+
 const protect = require("../middleware/auth");
 const adminOnly = require("../middleware/admin");
 
@@ -219,6 +223,65 @@ router.get("/notifications", async (req, res) => {
   } catch (error) {
     res.status(500).json({
       message: "حدث خطأ أثناء جلب الإشعارات"
+    });
+  }
+});
+
+// عرض تفاصيل اختبار للإدارة
+router.get("/exams/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        message: "رقم الاختبار غير صحيح"
+      });
+    }
+
+    const exam = await Exam.findById(id)
+      .populate("teacher", "name email phone");
+
+    if (!exam) {
+      return res.status(404).json({
+        message: "الاختبار غير موجود"
+      });
+    }
+
+    res.json({ exam });
+  } catch (error) {
+    res.status(500).json({
+      message: "حدث خطأ أثناء جلب تفاصيل الاختبار"
+    });
+  }
+});
+
+// عرض تفاصيل باقة للإدارة
+router.get("/packages/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        message: "رقم الباقة غير صحيح"
+      });
+    }
+
+    const packageData = await Package.findById(id)
+      .populate("teacher", "name email phone")
+      .populate("exams");
+
+    if (!packageData) {
+      return res.status(404).json({
+        message: "الباقة غير موجودة"
+      });
+    }
+
+    res.json({
+      package: packageData
+    });
+  } catch (error) {
+    res.status(500).json({
+      message: "حدث خطأ أثناء جلب تفاصيل الباقة"
     });
   }
 });
