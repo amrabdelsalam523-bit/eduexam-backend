@@ -18,85 +18,93 @@ router.use(protect, (req, res, next) => {
   next();
 });
 
-// إنشاء اختبار ونشره مباشرة
+// التحقق من بيانات الاختبار
+function validateExam(data) {
+  if (!data.title || !data.subject || !data.grade || !data.duration) {
+    return "يرجى إدخال عنوان الاختبار والمادة والصف ومدة الاختبار";
+  }
+
+  if (!Array.isArray(data.questions) || data.questions.length === 0) {
+    return "يجب إضافة سؤال واحد على الأقل";
+  }
+
+  for (const question of data.questions) {
+    if (
+      !question.questionText ||
+      !Array.isArray(question.options) ||
+      question.options.length < 2 ||
+      question.options.some(option => !option || !String(option).trim()) ||
+      !Number.isInteger(question.correctAnswer) ||
+      question.correctAnswer < 0 ||
+      question.correctAnswer >= question.options.length
+    ) {
+      return "تأكد من صحة الأسئلة والاختيارات والإجابات الصحيحة";
+    }
+  }
+
+  if (
+    data.isFree === false &&
+    (!Number.isFinite(Number(data.price)) || Number(data.price) <= 0)
+  ) {
+    return "يرجى تحديد سعر صحيح للاختبار المدفوع";
+  }
+
+  return null;
+}
+
+// إرسال إشعار للمدير
+async function notifyAdmin(exam, teacher) {
+  try {
+    await Notification.create({
+      type: "exam_added",
+      title: "اختبار جديد",
+      message: `قام المدرس ${teacher.name} بإضافة اختبار "${exam.title}" في مادة ${exam.subject} للصف ${exam.grade}`,
+      relatedItemType: "exam",
+      relatedItem: exam._id,
+      teacher: teacher._id
+    });
+  } catch (error) {
+    console.error("Notification error:", error.message);
+  }
+}
+
+// إنشاء اختبار: مسودة أو منشور
 router.post("/", async (req, res) => {
   try {
-    const {
-      title,
-      description,
-      subject,
-      grade,
-      duration,
-      questions,
-      price,
-      isFree
-    } = req.body;
+    const validationError = validateExam(req.body);
 
-    if (!title || !subject || !grade || !duration) {
+    if (validationError) {
       return res.status(400).json({
-        message: "يرجى إدخال عنوان الاختبار والمادة والصف ومدة الاختبار"
+        status: "ERROR",
+        message: validationError
       });
     }
 
-    if (!Array.isArray(questions) || questions.length === 0) {
-      return res.status(400).json({
-        message: "يجب إضافة سؤال واحد على الأقل"
-      });
-    }
-
-    for (const question of questions) {
-      if (
-        !question.questionText ||
-        !Array.isArray(question.options) ||
-        question.options.length < 2 ||
-        !Number.isInteger(question.correctAnswer) ||
-        question.correctAnswer < 0 ||
-        question.correctAnswer >= question.options.length
-      ) {
-        return res.status(400).json({
-          message: "تأكد من صحة الأسئلة والاختيارات والإجابات الصحيحة"
-        });
-      }
-    }
-
-    const free = isFree !== false;
-
-    if (!free && (!Number.isFinite(Number(price)) || Number(price) <= 0)) {
-      return res.status(400).json({
-        message: "يرجى تحديد سعر صحيح للاختبار المدفوع"
-      });
-    }
+    const free = req.body.isFree !== false;
+    const status = req.body.status === "draft" ? "draft" : "published";
 
     const exam = await Exam.create({
-      title,
-      description: description || "",
-      subject,
-      grade,
-      duration: Number(duration),
-      questions,
+      title: req.body.title,
+      description: req.body.description || "",
+      subject: req.body.subject,
+      grade: req.body.grade,
+      duration: Number(req.body.duration),
+      questions: req.body.questions,
       isFree: free,
-      price: free ? 0 : Number(price),
-      status: "published",
+      price: free ? 0 : Number(req.body.price),
+      status,
       teacher: req.user._id
     });
 
-    // إرسال إشعار للمدير
-    try {
-      await Notification.create({
-        type: "exam_added",
-        title: "اختبار جديد",
-        message: `قام المدرس ${req.user.name} بإضافة اختبار "${exam.title}" في مادة ${exam.subject} للصف ${exam.grade}`,
-        relatedItemType: "exam",
-        relatedItem: exam._id,
-        teacher: req.user._id
-      });
-    } catch (notificationError) {
-      console.error("Notification error:", notificationError.message);
+    if (status === "published") {
+      await notifyAdmin(exam, req.user);
     }
 
     res.status(201).json({
       status: "OK",
-      message: "تم نشر الاختبار بنجاح",
+      message: status === "draft"
+        ? "تم حفظ الاختبار كمسودة بنجاح"
+        : "تم نشر الاختبار بنجاح",
       exam
     });
 
@@ -110,7 +118,7 @@ router.post("/", async (req, res) => {
   }
 });
 
-// عرض اختبارات المدرس
+// عرض اختبارات المدرس بما فيها المسودات
 router.get("/", async (req, res) => {
   try {
     const exams = await Exam.find({
@@ -162,7 +170,7 @@ router.get("/:id", async (req, res) => {
   }
 });
 
-// تعديل اختبار المدرس
+// تعديل اختبار مع الحفاظ على حالته
 router.patch("/:id", async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
@@ -199,39 +207,17 @@ router.patch("/:id", async (req, res) => {
       }
     }
 
+    const validationError = validateExam(exam.toObject());
+
+    if (validationError) {
+      return res.status(400).json({
+        message: validationError
+      });
+    }
+
     if (exam.isFree) {
       exam.price = 0;
-    } else if (
-      !Number.isFinite(Number(exam.price)) ||
-      Number(exam.price) <= 0
-    ) {
-      return res.status(400).json({
-        message: "يرجى تحديد سعر صحيح للاختبار المدفوع"
-      });
     }
-
-    if (!Array.isArray(exam.questions) || exam.questions.length === 0) {
-      return res.status(400).json({
-        message: "يجب إضافة سؤال واحد على الأقل"
-      });
-    }
-
-    for (const question of exam.questions) {
-      if (
-        !question.questionText ||
-        !Array.isArray(question.options) ||
-        question.options.length < 2 ||
-        !Number.isInteger(question.correctAnswer) ||
-        question.correctAnswer < 0 ||
-        question.correctAnswer >= question.options.length
-      ) {
-        return res.status(400).json({
-          message: "تأكد من صحة الأسئلة والاختيارات والإجابات الصحيحة"
-        });
-      }
-    }
-
-    exam.status = "published";
 
     await exam.save();
 
@@ -246,6 +232,60 @@ router.patch("/:id", async (req, res) => {
 
     res.status(500).json({
       message: "حدث خطأ أثناء تعديل الاختبار"
+    });
+  }
+});
+
+// نشر اختبار محفوظ كمسودة
+router.post("/:id/publish", async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({
+        message: "معرف الاختبار غير صحيح"
+      });
+    }
+
+    const exam = await Exam.findOne({
+      _id: req.params.id,
+      teacher: req.user._id
+    });
+
+    if (!exam) {
+      return res.status(404).json({
+        message: "الاختبار غير موجود"
+      });
+    }
+
+    if (exam.status !== "draft") {
+      return res.status(400).json({
+        message: "الاختبار منشور بالفعل أو لا يمكن نشره"
+      });
+    }
+
+    const validationError = validateExam(exam.toObject());
+
+    if (validationError) {
+      return res.status(400).json({
+        message: validationError
+      });
+    }
+
+    exam.status = "published";
+    await exam.save();
+
+    await notifyAdmin(exam, req.user);
+
+    res.json({
+      status: "OK",
+      message: "تم نشر الاختبار بنجاح",
+      exam
+    });
+
+  } catch (error) {
+    console.error("Publish exam error:", error.message);
+
+    res.status(500).json({
+      message: "حدث خطأ أثناء نشر الاختبار"
     });
   }
 });
