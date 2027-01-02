@@ -6,6 +6,7 @@ const rateLimit = require("express-rate-limit");
 
 const authRoutes = require("../src/routes/auth");
 const adminRoutes = require("../src/routes/admin");
+const examRoutes = require("../src/routes/exams");
 
 const app = express();
 
