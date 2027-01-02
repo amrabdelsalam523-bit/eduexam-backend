@@ -1,6 +1,7 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const User = require("../models/User");
+const Notification = require("../models/Notification");
 const protect = require("../middleware/auth");
 const adminOnly = require("../middleware/admin");
 
@@ -194,6 +195,30 @@ router.patch("/teachers/:id/activate", async (req, res) => {
   } catch (error) {
     res.status(500).json({
       message: "حدث خطأ أثناء إعادة التفعيل"
+    });
+  }
+});
+
+// إشعارات إضافة الاختبارات والباقات
+router.get("/notifications", async (req, res) => {
+  try {
+    const notifications = await Notification.find()
+      .populate("teacher", "name")
+      .sort({ createdAt: -1 })
+      .limit(50);
+
+    const unreadCount = await Notification.countDocuments({
+      isRead: false
+    });
+
+    res.json({
+      count: notifications.length,
+      unreadCount,
+      notifications
+    });
+  } catch (error) {
+    res.status(500).json({
+      message: "حدث خطأ أثناء جلب الإشعارات"
     });
   }
 });
