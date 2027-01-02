@@ -363,7 +363,35 @@ router.delete("/packages/:id", async (req, res) => {
     });
   }
 });
+// حذف إشعار بواسطة الإدارة
+router.delete("/notifications/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
 
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        message: "رقم الإشعار غير صحيح"
+      });
+    }
+
+    const notification = await Notification.findByIdAndDelete(id);
+
+    if (!notification) {
+      return res.status(404).json({
+        message: "الإشعار غير موجود"
+      });
+    }
+
+    res.json({
+      message: "تم حذف الإشعار بنجاح"
+    });
+
+  } catch (error) {
+    res.status(500).json({
+      message: "حدث خطأ أثناء حذف الإشعار"
+    });
+  }
+});
 // إحصائيات المنصة
 router.get("/stats", async (req, res) => {
   try {
