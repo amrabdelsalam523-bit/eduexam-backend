@@ -71,6 +71,20 @@ app.use("/api/admin", async (req, res, next) => {
   }
 });
 
+app.use("/api/exams", async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    console.error("Database connection error:", error.message);
+
+    res.status(503).json({
+      status: "ERROR",
+      message: "Database unavailable"
+    });
+  }
+});
+
 app.get("/api/health", (req, res) => {
   res.json({
     status: "OK",
@@ -80,6 +94,7 @@ app.get("/api/health", (req, res) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/exams", examRoutes);
 
 app.get("/", (req, res) => {
   res.json({
